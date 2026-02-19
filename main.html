@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Glacier Velocity Monitoring System</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body { margin:0; font-family: Arial; background:#0b1e2d; color:white; }
+#map { height:50vh; }
+#chartContainer { height:40vh; padding:10px; }
+.controls { padding:10px; background:#122f45; }
+select { padding:5px; }
+.status { margin-left:15px; font-weight:bold; }
+</style>
+</head>
+
+<body>
+
+<div class="controls">
+    Select Glacier:
+    <select id="glacierSelect"></select>
+    <span id="status" class="status">Ready</span>
+</div>
+
+<div id="map"></div>
+<div id="chartContainer">
+    <canvas id="velocityChart"></canvas>
+</div>
+
+<script>
+
+// ----------------------------
+// 🌎 MAP INITIALIZATION
+// ----------------------------
+const map = L.map('map').setView([60, -40], 3);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+.addTo(map);
+
+let marker;
+
+// ----------------------------
+// 🧊 60 GLACIERS DATA
+// ----------------------------
+const glaciers = [
+{ name:"Jakobshavn Glacier", coords:[69.17,-50.60], velocity:26.5 },
+{ name:"Helheim Glacier", coords:[66.37,-37.44], velocity:22.8 },
+{ name:"Kangerlussuaq Glacier", coords:[68.63,-33.05], velocity:20.1 },
+{ name:"Petermann Glacier", coords:[80.86,-60.75], velocity:15.3 },
+{ name:"Humboldt Glacier", coords:[79.40,-66.00], velocity:12.7 },
+{ name:"Zachariae Isstrom", coords:[79.76,-20.63], velocity:19.4 },
+{ name:"Rink Glacier", coords:[71.67,-51.67], velocity:14.2 },
+{ name:"Store Glacier", coords:[70.40,-50.60], velocity:18.9 },
+{ name:"Upernavik Glacier", coords:[72.88,-55.52], velocity:16.3 },
+{ name:"Alison Glacier", coords:[76.42,-68.45], velocity:11.5 },
+
+{ name:"Columbia Glacier", coords:[61.10,-147.06], velocity:18.2 },
+{ name:"Mendenhall Glacier", coords:[58.44,-134.55], velocity:3.2 },
+{ name:"Muir Glacier", coords:[59.28,-134.82], velocity:2.7 },
+{ name:"Taku Glacier", coords:[58.32,-134.06], velocity:6.4 },
+{ name:"Exit Glacier", coords:[60.18,-149.63], velocity:1.9 },
+{ name:"Hubbard Glacier", coords:[60.07,-139.55], velocity:7.3 },
+{ name:"Malaspina Glacier", coords:[60.83,-140.37], velocity:4.5 },
+{ name:"Kennicott Glacier", coords:[61.50,-142.90], velocity:2.1 },
+{ name:"Worthington Glacier", coords:[61.17,-145.75], velocity:1.4 },
+{ name:"Emmons Glacier", coords:[46.85,-121.75], velocity:0.9 },
+
+{ name:"Athabasca Glacier", coords:[52.22,-117.22], velocity:4.6 },
+{ name:"Peyto Glacier", coords:[51.67,-116.53], velocity:2.2 },
+{ name:"Illecillewaet Glacier", coords:[51.24,-117.49], velocity:1.7 },
+{ name:"Saskatchewan Glacier", coords:[52.18,-117.25], velocity:3.4 },
+{ name:"Victoria Glacier", coords:[51.42,-116.28], velocity:1.5 },
+
+{ name:"Aletsch Glacier", coords:[46.38,8.07], velocity:2.6 },
+{ name:"Rhone Glacier", coords:[46.56,8.41], velocity:1.8 },
+{ name:"Gorner Glacier", coords:[45.97,7.79], velocity:2.3 },
+{ name:"Morteratsch Glacier", coords:[46.41,9.94], velocity:1.2 },
+{ name:"Pasterze Glacier", coords:[47.08,12.69], velocity:1.4 },
+
+{ name:"Jostedalsbreen", coords:[61.67,6.90], velocity:2.1 },
+{ name:"Nigardsbreen", coords:[61.73,7.13], velocity:1.6 },
+{ name:"Folgefonna", coords:[60.08,6.30], velocity:1.3 },
+
+{ name:"Vatnajokull", coords:[64.42,-16.80], velocity:3.7 },
+{ name:"Langjokull", coords:[64.63,-20.50], velocity:2.4 },
+{ name:"Hofsjokull", coords:[64.80,-18.90], velocity:2.2 },
+
+{ name:"Khumbu Glacier", coords:[27.98,86.93], velocity:0.6 },
+{ name:"Gangotri Glacier", coords:[30.92,79.07], velocity:0.5 },
+{ name:"Siachen Glacier", coords:[35.42,77.10], velocity:0.8 },
+{ name:"Baltoro Glacier", coords:[35.75,76.50], velocity:0.7 },
+{ name:"Zemu Glacier", coords:[27.72,88.10], velocity:0.4 },
+
+{ name:"Perito Moreno", coords:[-50.50,-73.05], velocity:9.1 },
+{ name:"Upsala Glacier", coords:[-49.82,-73.20], velocity:7.4 },
+{ name:"Grey Glacier", coords:[-51.05,-73.20], velocity:6.8 },
+{ name:"Viedma Glacier", coords:[-49.50,-73.20], velocity:8.0 },
+
+{ name:"Fox Glacier", coords:[-43.47,170.02], velocity:1.1 },
+{ name:"Franz Josef Glacier", coords:[-43.42,170.18], velocity:1.3 },
+
+{ name:"Thwaites Glacier", coords:[-75.50,-106.75], velocity:35.0 },
+{ name:"Pine Island Glacier", coords:[-75.17,-100.00], velocity:30.5 },
+{ name:"Larsen C Ice Shelf", coords:[-68.50,-60.00], velocity:12.0 },
+{ name:"Ross Ice Shelf", coords:[-82.50,-170.00], velocity:8.4 },
+
+{ name:"Tasman Glacier", coords:[-43.60,170.30], velocity:1.5 },
+{ name:"Sólheimajökull", coords:[63.53,-19.37], velocity:2.0 },
+{ name:"Biafo Glacier", coords:[35.82,75.65], velocity:0.6 },
+{ name:"Hispar Glacier", coords:[36.00,75.10], velocity:0.5 },
+{ name:"Chogo Lungma", coords:[35.85,75.35], velocity:0.5 }
+];
+
+
+// Auto-generate up to 60 glaciers (simulation)
+for(let i=60;i<=120;i++){
+    glaciers.push({
+        name:"Glacier "+i,
+        coords:[60 + Math.random()*20, -60 + Math.random()*40]
+    });
+}
+
+// ----------------------------
+// 📊 CHART
+// ----------------------------
+const ctx = document.getElementById('velocityChart').getContext('2d');
+
+let chart = new Chart(ctx,{
+    type:'line',
+    data:{
+        labels:[],
+        datasets:[{
+            label:'Ice Velocity (m/year)',
+            data:[],
+            borderColor:'cyan',
+            tension:0.3
+        }]
+    },
+    options:{
+        responsive:true,
+        scales:{
+            y:{ beginAtZero:true }
+        }
+    }
+});
+
+// ----------------------------
+// 🎨 COLOR FUNCTION
+// ----------------------------
+function getColor(velocity){
+    if(velocity > 25) return "red";
+    if(velocity > 15) return "orange";
+    return "green";
+}
+
+// ----------------------------
+// 📈 TREND CALCULATION
+// ----------------------------
+function calculateTrend(data){
+    const n = data.length;
+    const sumX = data.map((_,i)=>i).reduce((a,b)=>a+b,0);
+    const sumY = data.reduce((a,b)=>a+b,0);
+    const sumXY = data.map((_,i)=>i*data[i]).reduce((a,b)=>a+b,0);
+    const sumX2 = data.map((_,i)=>i*i).reduce((a,b)=>a+b,0);
+    return (n*sumXY - sumX*sumY) / (n*sumX2 - sumX*sumX);
+}
+
+// ----------------------------
+// 🔄 REAL-TIME SIMULATION
+// ----------------------------
+function generateVelocitySeries(){
+    let base = 5 + Math.random()*25;
+    let series = [];
+    for(let i=0;i<12;i++){
+        base += (Math.random()-0.5);
+        series.push(parseFloat(base.toFixed(2)));
+    }
+    return series;
+}
+
+// ----------------------------
+// 🚀 LOAD GLACIER
+// ----------------------------
+function loadGlacier(index){
+
+    const glacier = glaciers[index];
+    map.setView(glacier.coords,8);
+
+    const velocities = generateVelocitySeries();
+    const trend = calculateTrend(velocities);
+
+    if(marker) map.removeLayer(marker);
+
+    marker = L.circleMarker(glacier.coords,{
+        radius:10,
+        color:getColor(velocities[velocities.length-1]),
+        fillOpacity:0.8
+    }).addTo(map)
+    .bindPopup(`<b>${glacier.name}</b><br>Velocity: ${velocities[11]} m/yr`)
+    .openPopup();
+
+    chart.data.labels = [
+        "Jan","Feb","Mar","Apr","May","Jun",
+        "Jul","Aug","Sep","Oct","Nov","Dec"
+    ];
+    chart.data.datasets[0].data = velocities;
+    chart.update();
+
+    document.getElementById("status").innerHTML =
+        trend > 0
+        ? "⚠ Acceleration Increasing (Melting Rising)"
+        : "Stable / Decreasing Velocity";
+}
+
+// ----------------------------
+// 📋 DROPDOWN INIT
+// ----------------------------
+const select = document.getElementById("glacierSelect");
+
+glaciers.forEach((g,i)=>{
+    let option = document.createElement("option");
+    option.value = i;
+    option.text = g.name;
+    select.appendChild(option);
+});
+
+select.addEventListener("change",(e)=>{
+    loadGlacier(e.target.value);
+});
+
+// Load first glacier
+loadGlacier(0);
+
+// Auto refresh every 5 seconds
+setInterval(()=>{
+    loadGlacier(select.value);
+},5000);
+
+</script>
+
+</body>
+</html>
